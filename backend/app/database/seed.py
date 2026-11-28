@@ -38,7 +38,7 @@ def ensure_delivery_partner_schema():
                 connection.execute(text(
                     "UPDATE deliveries SET delivery_partner_id = NULL, status = 'PENDING' "
                     "WHERE delivery_partner_id IN ("
-                    "SELECT id FROM delivery_partners WHERE verification_status <> 'VERIFIED' OR is_active = 0"
+                    "SELECT id FROM delivery_partners WHERE verification_status <> 'VERIFIED' OR is_active = FALSE"
                     ") AND status NOT IN ('PICKED_UP', 'OUT_FOR_DELIVERY', 'DELIVERED') "
                     "AND order_id IN (SELECT id FROM orders WHERE status NOT IN ('OUT_FOR_DELIVERY', 'DELIVERED', 'REFUNDED'))"
                 ))

@@ -1,4 +1,3 @@
-import os
 import logging
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
@@ -12,12 +11,16 @@ Base = declarative_base()
 
 def get_engine():
     """
-    Connects to MySQL if reachable; falls back to SQLite for instant local zero-config runs.
+    Connects to MySQL or PostgreSQL when configured and keeps the SQLite fallback
+    for local zero-config development.
     """
     db_url = settings.DATABASE_URL
+
+    if db_url.startswith("postgres://"):
+        db_url = "postgresql://" + db_url[len("postgres://"):]
+
     try:
-        if db_url.startswith("mysql"):
-            # Attempt testing MySQL connectivity
+        if db_url.startswith(("mysql", "postgresql")):
             engine = create_engine(
                 db_url,
                 pool_pre_ping=True,
@@ -25,10 +28,10 @@ def get_engine():
                 connect_args={"connect_timeout": 3}
             )
             with engine.connect():
-                logger.info(f"Connected to MySQL Database: {db_url.split('@')[-1]}")
+                logger.info("Connected to configured persistent database.")
                 return engine
     except Exception as e:
-        logger.warning(f"MySQL connection failed ({e}). Falling back to local SQLite engine ({settings.SQLITE_FALLBACK_URL}).")
+        logger.warning(f"Persistent database connection failed ({e}). Falling back to local SQLite engine ({settings.SQLITE_FALLBACK_URL}).")
     
     # SQLite Fallback
     fallback_engine = create_engine(

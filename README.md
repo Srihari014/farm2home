@@ -144,34 +144,32 @@ docker-compose up --build
 
 ---
 
-## 7. Public Deployment (Vercel + Render)
+## 7. Public Deployment (Netlify + Railway API)
 
-Farm2Home uses a Vite frontend and a FastAPI backend. Deploy the API first, then point the Vercel frontend at its public API URL.
+Netlify hosts the Vite frontend. The FastAPI backend runs as a Docker service on Railway because Netlify's server runtime is Node.js based. Full setup instructions are in [NETLIFY_DEPLOYMENT.md](NETLIFY_DEPLOYMENT.md).
 
 ### Upload the project to GitHub
 
-1. Create a new empty public repository on GitHub named farm2home. Do not add a README or license during creation.
-2. In PowerShell, from this project folder, add the remote and push the existing main branch:
+1. Create or use a public GitHub repository for this project.
+2. In PowerShell, from this project folder, commit and push your changes:
 
-   git remote add origin https://github.com/<your-username>/farm2home.git
+   git add -A
+   git commit -m "Switch deployment setup to Netlify"
    git push -u origin main
 
-The repository already has a recent initial commit. Never add backend/.env, database files, or uploaded files to GitHub.
+The repository's Git remote is already configured. Do not add backend/.env, database files, or uploaded files to GitHub.
 
-### Deploy the API on Render
+### Deploy the API on Railway
 
-1. In Render, choose New, then Blueprint, and select the GitHub repository.
-2. Render reads the root render.yaml and deploys the FastAPI service from the backend directory.
-3. Copy the generated API service URL.
+1. Create a Railway service from the GitHub repository and set its root directory to `backend` so it uses the existing Dockerfile.
+2. Add a PostgreSQL service and connect its `DATABASE_URL` to the API service.
+3. Add the API secrets listed in `NETLIFY_DEPLOYMENT.md`, deploy, and copy the public API URL.
 
-The free demo uses SQLite and temporary upload storage. Render can spin down an idle free service, and local files are lost on restarts or spin-down, so demo accounts and changes may reset. See Render's free service limitations: https://render.com/docs/free.
+### Deploy the frontend on Netlify
 
-### Deploy the frontend on Vercel
-
-1. In Vercel, choose Add New, then Project, and import the same GitHub repository.
-2. Set the Root Directory to frontend. Use Vite, build command npm run build, and output directory dist.
-3. Add VITE_API_BASE_URL with the Render API URL followed by /api/v1, for example https://farm2home-api.onrender.com/api/v1.
-4. Deploy. Vercel displays the live frontend URL when the build completes.
+1. Import the same GitHub repository into Netlify. The root `netlify.toml` builds the `frontend` directory and publishes `frontend/dist`.
+2. Set `VITE_API_BASE_URL` to the API URL followed by `/api/v1`.
+3. Deploy. Netlify shows the live site URL when the build completes.
 
 ## 8. Running Backend Tests
 
