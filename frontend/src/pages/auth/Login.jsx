@@ -1,25 +1,24 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Mail, Lock, LogIn, Sparkles, ArrowRight } from 'lucide-react';
+import { Mail, Lock, LogIn } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { SignInPreviewNotice } from './SignInPreviewNotice';
 
 export const Login = () => {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [credentialsReady, setCredentialsReady] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { login } = useAuth();
+  const { login, isSignInPreview } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const fields = new FormData(e.currentTarget);
     setError('');
     setLoading(true);
 
     try {
-      const user = await login(email, password);
+      const user = await login(fields.get('email'), fields.get('password'));
       const redirect = searchParams.get('redirect');
       if (redirect) {
         navigate(`/${redirect}`);
@@ -31,7 +30,7 @@ export const Login = () => {
         navigate('/consumer/dashboard');
       }
     } catch (err) {
-      setError(err.response?.data?.detail || 'Invalid email or password.');
+      setError(err.message);
     } finally {
       setLoading(false);
     }
@@ -50,74 +49,60 @@ export const Login = () => {
           </p>
         </div>
 
+        {isSignInPreview && <SignInPreviewNotice />}
+
         {error && (
-          <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl">
+          <div role="alert" className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl">
             {error}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block mb-1">
+            <label htmlFor="login-email" className="text-xs font-bold text-gray-700 uppercase tracking-wider block mb-1">
               Email Address
             </label>
             <div className="relative">
               <input
                 type="email"
-                name="farm2home-login-email"
-                autoComplete="off"
-                readOnly={!credentialsReady}
-                onFocus={() => setCredentialsReady(true)}
+                id="login-email"
+                name="email"
+                autoComplete="username"
                 required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@example.com"
                 className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
-              <Mail className="w-4 h-4 text-gray-400 absolute left-3.5 top-3" />
+              <Mail className="pointer-events-none w-4 h-4 text-gray-400 absolute left-3.5 top-3" />
             </div>
           </div>
 
           <div>
-            <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block mb-1">
+            <label htmlFor="login-password" className="text-xs font-bold text-gray-700 uppercase tracking-wider block mb-1">
               Password
             </label>
             <div className="relative">
               <input
                 type="password"
-                name="farm2home-login-password"
-                autoComplete="off"
-                readOnly={!credentialsReady}
-                onFocus={() => setCredentialsReady(true)}
+                id="login-password"
+                name="password"
+                autoComplete="current-password"
                 required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
                 className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
-              <Lock className="w-4 h-4 text-gray-400 absolute left-3.5 top-3" />
+              <Lock className="pointer-events-none w-4 h-4 text-gray-400 absolute left-3.5 top-3" />
             </div>
           </div>
 
           <button
             type="submit"
-            disabled={loading}
-            className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md transition-all flex items-center justify-center space-x-2"
+            disabled={loading || isSignInPreview}
+            className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md transition-all flex items-center justify-center space-x-2 disabled:cursor-not-allowed disabled:opacity-60"
           >
             <LogIn className="w-4 h-4" />
-            <span>{loading ? 'Authenticating...' : 'Sign In'}</span>
+            <span>{isSignInPreview ? 'Sign-in unavailable' : loading ? 'Authenticating...' : 'Sign In'}</span>
           </button>
         </form>
-
-        {/* Demo Credentials Helper */}
-        <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-100 text-[11px] text-emerald-900 space-y-1">
-          <p className="font-bold flex items-center space-x-1">
-            <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Demo Test Credentials:</span>
-          </p>
-          <p>• <strong>Farmer:</strong> ramesh.patel@farm2home.in / Farmer@123</p>
-          <p>• <strong>Consumer:</strong> priya.sharma@example.com / Consumer@123</p>
-        </div>
 
         <div className="pt-2 text-center text-xs text-gray-500 space-y-2">
           <p>
