@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { useAuth } from './AuthContext';
 
 const CartContext = createContext(null);
@@ -48,6 +48,7 @@ export const CartProvider = ({ children }) => {
           image: item.image || item.primary_image || '',
           quantity_step: Number(item.quantity_step) || quantityStepFor(item),
           min_quantity: Number(item.min_quantity) || Number(item.min_order_quantity) || quantityStepFor(item),
+          is_available: item.is_available ?? Number(item.max_stock) > 0,
         }));
         setItems(restored);
         localStorage.setItem(storageKey, JSON.stringify({ items: restored }));
@@ -96,6 +97,7 @@ export const CartProvider = ({ children }) => {
         image: image || current.image,
         quantity: tidyQuantity(Math.min(Number(current.quantity) + Number(quantity), Number(product.stock_quantity))),
         max_stock: Number(product.stock_quantity),
+        is_available: true,
         quantity_step: step,
         min_quantity: minimum,
       };
@@ -107,6 +109,7 @@ export const CartProvider = ({ children }) => {
         price_per_unit: Number(product.price_per_unit),
         quantity: tidyQuantity(Math.min(Math.max(Number(quantity), minimum), Number(product.stock_quantity))),
         max_stock: Number(product.stock_quantity),
+        is_available: true,
         quantity_step: step,
         min_quantity: minimum,
         image,
@@ -176,6 +179,17 @@ export const CartProvider = ({ children }) => {
     });
   };
 
+  const refreshStock = useCallback((productId, stockQuantity, isAvailable = true) => {
+    const currentStock = Math.max(0, Number(stockQuantity) || 0);
+    setItems((currentItems) => {
+      const nextItems = currentItems.map((item) => String(item.product_id) === String(productId)
+        ? { ...item, max_stock: currentStock, is_available: Boolean(isAvailable) && currentStock > 0 }
+        : item);
+      if (storageKey) localStorage.setItem(storageKey, JSON.stringify({ items: nextItems }));
+      return nextItems;
+    });
+  }, [storageKey]);
+
   const groupMap = new Map();
   items.forEach((item) => {
     const key = String(item.seller_id ?? 'unknown');
@@ -200,7 +214,7 @@ export const CartProvider = ({ children }) => {
   return (
     <CartContext.Provider value={{
       items, groups, isReady, canUseCart, sellerId, sellerFarmName,
-      addToCart, addItemsToCart, updateQuantity, removeFromCart, clearCart, clearSeller, subtotal, itemCount,
+      addToCart, addItemsToCart, updateQuantity, removeFromCart, clearCart, clearSeller, refreshStock, subtotal, itemCount,
     }}>
       {children}
     </CartContext.Provider>

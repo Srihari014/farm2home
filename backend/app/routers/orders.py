@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, date
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
-from sqlalchemy import desc
+from sqlalchemy import case, desc, text
 
 from app.database.connection import get_db
 from app.database.models import (
@@ -23,6 +23,11 @@ def place_order(
     current_user: User = Depends(require_consumer),
     db: Session = Depends(get_db)
 ):
+    # SQLite ignores SELECT FOR UPDATE. Acquire its write lock before reading stock so
+    # concurrent checkouts serialize instead of both reserving the same final units.
+    if db.get_bind().dialect.name == "sqlite":
+        db.execute(text("BEGIN IMMEDIATE"))
+
     # 1. Validate Address
     address = db.query(ConsumerAddress).filter(
         ConsumerAddress.id == data.address_id,
@@ -56,7 +61,8 @@ def place_order(
 
     try:
         for item_data in data.items:
-            # Pessimistic locking to prevent concurrent overselling (Scenario 5)
+            # Keep the row lock for databases that support it. The conditional UPDATE
+            # below is the final guard against a stale stock read on every database.
             product = db.query(Product).filter(
                 Product.id == item_data.product_id,
                 Product.seller_id == seller.id
@@ -68,19 +74,47 @@ def place_order(
                     detail=f"Product ID {item_data.product_id} not found under this farmer"
                 )
 
-            if not product.is_available or product.stock_quantity < item_data.quantity:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Insufficient stock for '{product.name}'. Available: {product.stock_quantity} {product.unit}, requested: {item_data.quantity} {product.unit}."
-                )
+            requested_quantity = item_data.quantity
+            available_quantity = max(0.0, float(product.stock_quantity or 0))
+            if not product.is_available or available_quantity < requested_quantity:
+                if available_quantity <= 0:
+                    detail = f"Out of stock: '{product.name}'. Remaining stock: 0 {product.unit}."
+                elif not product.is_available:
+                    detail = f"'{product.name}' is currently unavailable. Remaining stock: {available_quantity:g} {product.unit}."
+                else:
+                    detail = f"Only {available_quantity:g} {product.unit} of '{product.name}' remain in stock; requested {requested_quantity:g}."
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
 
-            item_total = round(product.price_per_unit * item_data.quantity, 2)
+            item_total = round(product.price_per_unit * requested_quantity, 2)
             subtotal += item_total
 
-            # Reserve stock
-            product.stock_quantity -= item_data.quantity
-            if product.stock_quantity <= 0:
-                product.is_available = False
+            # Reserve stock only if the database still has enough available.
+            rows_updated = db.query(Product).filter(
+                Product.id == item_data.product_id,
+                Product.seller_id == seller.id,
+                Product.is_available == True,
+                Product.stock_quantity >= requested_quantity
+            ).update(
+                {
+                    Product.stock_quantity: Product.stock_quantity - requested_quantity,
+                    Product.is_available: case(
+                        (Product.stock_quantity - requested_quantity > 0, True),
+                        else_=False
+                    )
+                },
+                synchronize_session=False
+            )
+            if not rows_updated:
+                db.refresh(product)
+                available_quantity = max(0.0, float(product.stock_quantity or 0))
+                detail = (
+                    f"Out of stock: '{product.name}'. Remaining stock: 0 {product.unit}."
+                    if available_quantity <= 0
+                    else f"Only {available_quantity:g} {product.unit} of '{product.name}' remain in stock; requested {requested_quantity:g}."
+                )
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
+
+            db.refresh(product)
 
             items_to_create.append({
                 "product": product,

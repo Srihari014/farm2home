@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, ShoppingBag, Trash2 } from 'lucide-react';
+import { ArrowRight, ShoppingBag, ShoppingCart, Tag, Trash2, Truck } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
+import api from '../services/api';
+import { FREE_DELIVERY_THRESHOLD, ORDER_DISCOUNT_THRESHOLD, ORDER_DISCOUNT_RATE } from '../config/pricing';
 
 const fallbackImage = (item) => {
   const name = (item.name || '').toLowerCase();
@@ -33,12 +35,44 @@ const preferredImage = (item) => {
   return item.image || fallbackImage(item);
 };
 const money = (value) => 'Rs.' + Number(value || 0).toFixed(2);
+const formatRupees = (value) => Math.ceil(Number(value) || 0).toLocaleString('en-IN');
+
+const FarmCartOffer = ({ group, itemCount, onCheckout, disabled }) => {
+  const freeDeliveryUnlocked = group.subtotal >= FREE_DELIVERY_THRESHOLD;
+  const discountUnlocked = group.subtotal >= ORDER_DISCOUNT_THRESHOLD;
+  const progress = discountUnlocked
+    ? 100
+    : freeDeliveryUnlocked
+      ? ((group.subtotal - FREE_DELIVERY_THRESHOLD) / Math.max(1, ORDER_DISCOUNT_THRESHOLD - FREE_DELIVERY_THRESHOLD)) * 100
+      : (group.subtotal / FREE_DELIVERY_THRESHOLD) * 100;
+  const offerText = !freeDeliveryUnlocked
+    ? 'Shop for ₹' + formatRupees(FREE_DELIVERY_THRESHOLD - group.subtotal) + ' → Unlock free delivery'
+    : !discountUnlocked
+      ? 'Shop for ₹' + formatRupees(ORDER_DISCOUNT_THRESHOLD - group.subtotal) + ' → Get ' + (ORDER_DISCOUNT_RATE * 100) + '% OFF'
+      : 'Free delivery and ' + (ORDER_DISCOUNT_RATE * 100) + '% OFF unlocked';
+
+  return <div className="mx-4 mt-4 rounded-2xl border border-gray-100 bg-white p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center gap-4">
+    <div className="w-12 h-12 shrink-0 rounded-full border border-gray-200 bg-gray-50 text-gray-800 grid place-items-center">
+      {freeDeliveryUnlocked ? <Tag className="w-6 h-6" /> : <Truck className="w-6 h-6" />}
+    </div>
+    <div className="min-w-0 flex-1">
+      <p className="text-base sm:text-xl font-semibold text-gray-900">{offerText}</p>
+      <p className="text-[11px] text-gray-500 mt-1">Offers are calculated for this farm order.</p>
+      <div className="h-2.5 rounded-full bg-gray-200 mt-3 overflow-hidden" role="progressbar" aria-label="Progress to the next cart offer" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(Math.min(100, Math.max(0, progress)))}>
+        <div className="h-full rounded-full bg-[#303744] transition-all" style={{ width: Math.min(100, Math.max(0, progress)) + '%' }} />
+      </div>
+    </div>
+    <button type="button" onClick={onCheckout} disabled={disabled} className="inline-flex items-center justify-center gap-3 rounded-xl bg-[#ed145b] hover:bg-[#d90e50] disabled:bg-gray-300 text-white px-5 py-3.5 text-sm sm:text-base font-bold shrink-0">
+      <ShoppingCart className="w-6 h-6" /><span>Checkout</span><span className="rounded-full bg-white text-[#ed145b] min-w-7 h-7 px-2 grid place-items-center">{itemCount}</span>
+    </button>
+  </div>;
+};
 
 const QuantityControl = ({ item, onChange }) => {
   const step = Number(item.quantity_step) || 1;
-  const minimum = Math.min(Number(item.min_quantity) || step, Number(item.max_stock) || step);
+  const maximum = Number.isFinite(Number(item.max_stock)) ? Number(item.max_stock) : Infinity;
+  const minimum = maximum > 0 ? Math.min(Number(item.min_quantity) || step, maximum) : 0;
   const quantity = Number(item.quantity);
-  const maximum = Number(item.max_stock) || Infinity;
   return <div className="flex items-center border border-gray-200 rounded-xl bg-gray-50">
     <button type="button" aria-label={'Remove one ' + item.name} disabled={quantity <= minimum} onClick={() => onChange(item.product_id, Number((quantity - step).toFixed(3)))} className="px-2.5 py-1 text-gray-600 hover:text-emerald-600 font-bold disabled:opacity-35">-</button>
     <span className="px-2 sm:px-3 py-1 font-bold text-xs sm:text-sm text-gray-900">{quantity.toLocaleString()} {item.unit}</span>
@@ -47,9 +81,21 @@ const QuantityControl = ({ item, onChange }) => {
 };
 
 export const Cart = () => {
-  const { groups, isReady, clearCart, updateQuantity, removeFromCart, subtotal, itemCount } = useCart();
+  const { groups, isReady, clearCart, updateQuantity, removeFromCart, refreshStock, subtotal, itemCount } = useCart();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const cartProductIds = groups.flatMap((group) => group.items.map((item) => item.product_id)).join(',');
+
+  useEffect(() => {
+    if (!isReady || !cartProductIds) return undefined;
+    let active = true;
+    cartProductIds.split(',').forEach((productId) => {
+      api.get('/products/' + encodeURIComponent(productId)).then((response) => {
+        if (active) refreshStock(productId, response.data.stock_quantity, response.data.is_available);
+      }).catch(() => {});
+    });
+    return () => { active = false; };
+  }, [isReady, cartProductIds, refreshStock]);
 
   if (!isReady) return <div className="py-24 text-center text-sm text-gray-500">Loading your basket...</div>;
   if (groups.length === 0) {
@@ -89,10 +135,13 @@ export const Cart = () => {
                 <h2 className="font-bold text-gray-900">{group.farmName}</h2>
                 <p className="text-[11px] text-gray-500">{group.items.length} {group.items.length === 1 ? 'item' : 'items'} &middot; one order from this farm</p>
               </div>
-              <button onClick={() => checkoutFarm(group.sellerId)} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">
-                <span>Checkout this farm</span><ArrowRight className="w-4 h-4" />
-              </button>
             </div>
+            <FarmCartOffer
+              group={group}
+              itemCount={group.items.length}
+              onCheckout={() => checkoutFarm(group.sellerId)}
+              disabled={!group.items.every((item) => item.is_available !== false && Number(item.max_stock) >= Number(item.quantity))}
+            />
             <div className="divide-y divide-gray-100">
               {group.items.map((item) => (
                 <div key={item.product_id} className="p-4 sm:p-5 flex items-center gap-4 justify-between">
@@ -107,7 +156,11 @@ export const Cart = () => {
                     <div className="min-w-0">
                       <h3 className="font-bold text-gray-900 text-sm sm:text-base">{item.name}</h3>
                       <span className="text-xs text-gray-500">{money(item.price_per_unit)} per {item.unit}</span>
-                      <span className="text-[11px] text-gray-400 block mt-0.5">Stock limit: {item.max_stock} {item.unit}</span>
+                      {item.is_available === false || Number(item.max_stock) <= 0
+                        ? <span className="text-[11px] text-red-600 font-semibold block mt-0.5">Out of stock — remove this item to continue</span>
+                        : Number(item.quantity) > Number(item.max_stock)
+                          ? <span className="text-[11px] text-amber-700 font-semibold block mt-0.5">Only {Number(item.max_stock).toLocaleString()} {item.unit} remain. Reduce the quantity to continue.</span>
+                          : <span className="text-[11px] text-gray-500 block mt-0.5">Remaining stock: {Number(item.max_stock).toLocaleString()} {item.unit}</span>}
                     </div>
                   </div>
                   <div className="flex items-center gap-2 sm:gap-4 shrink-0">
