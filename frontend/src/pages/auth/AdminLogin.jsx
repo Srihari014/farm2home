@@ -2,29 +2,25 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShieldAlert, Mail, Lock, LogIn } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { SignInPreviewNotice } from './SignInPreviewNotice';
 
 export const AdminLogin = () => {
-  const [email, setEmail] = useState('admin@farm2home.in');
-  const [password, setPassword] = useState('Admin@12345');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { login } = useAuth();
+  const { login, isSignInPreview } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const fields = new FormData(e.currentTarget);
     setError('');
     setLoading(true);
 
     try {
-      const user = await login(email, password);
-      if (user.role !== 'ADMIN') {
-        setError('Access denied: User is not authorized for the Administration Portal.');
-        return;
-      }
+      await login(fields.get('email'), fields.get('password'), 'ADMIN');
       navigate('/admin/dashboard');
     } catch (err) {
-      setError(err.response?.data?.detail || 'Invalid administrator credentials.');
+      setError(err.message);
     } finally {
       setLoading(false);
     }
@@ -45,52 +41,56 @@ export const AdminLogin = () => {
           </p>
         </div>
 
+        {isSignInPreview && <SignInPreviewNotice />}
+
         {error && (
-          <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl">
+          <div role="alert" className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl">
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block mb-1">
+            <label htmlFor="admin-login-email" className="text-xs font-bold text-gray-700 uppercase tracking-wider block mb-1">
               Admin Email
             </label>
             <div className="relative">
               <input
                 type="email"
+                id="admin-login-email"
+                name="email"
+                autoComplete="username"
                 required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
                 className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
               />
-              <Mail className="w-4 h-4 text-gray-400 absolute left-3.5 top-3" />
+              <Mail className="pointer-events-none w-4 h-4 text-gray-400 absolute left-3.5 top-3" />
             </div>
           </div>
 
           <div>
-            <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block mb-1">
+            <label htmlFor="admin-login-password" className="text-xs font-bold text-gray-700 uppercase tracking-wider block mb-1">
               Admin Password
             </label>
             <div className="relative">
               <input
                 type="password"
+                id="admin-login-password"
+                name="password"
+                autoComplete="current-password"
                 required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
                 className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
               />
-              <Lock className="w-4 h-4 text-gray-400 absolute left-3.5 top-3" />
+              <Lock className="pointer-events-none w-4 h-4 text-gray-400 absolute left-3.5 top-3" />
             </div>
           </div>
 
           <button
             type="submit"
-            disabled={loading}
-            className="w-full py-3 rounded-xl bg-gray-900 hover:bg-black text-white font-bold text-sm shadow-md transition-all flex items-center justify-center space-x-2"
+            disabled={loading || isSignInPreview}
+            className="w-full py-3 rounded-xl bg-gray-900 hover:bg-black text-white font-bold text-sm shadow-md transition-all flex items-center justify-center space-x-2 disabled:cursor-not-allowed disabled:opacity-60"
           >
             <LogIn className="w-4 h-4 text-emerald-400" />
-            <span>{loading ? 'Verifying admin authorization...' : 'Sign In as Administrator'}</span>
+            <span>{isSignInPreview ? 'Sign-in unavailable' : loading ? 'Verifying admin authorization...' : 'Sign In as Administrator'}</span>
           </button>
         </form>
       </div>

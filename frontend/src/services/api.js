@@ -1,7 +1,11 @@
 import axios from 'axios';
 
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+const configuredApiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
+const apiBaseUrl = configuredApiBaseUrl || '/api/v1';
 const apiOrigin = new URL(apiBaseUrl, window.location.origin).origin;
+export const isSignInPreview = !configuredApiBaseUrl && (
+  __NETLIFY_BUILD__ || window.location.hostname.endsWith('.netlify.app')
+);
 
 const resolveMediaPaths = (value) => {
   if (Array.isArray(value)) return value.map(resolveMediaPaths);
@@ -42,7 +46,7 @@ api.interceptors.response.use(
     return response;
   },
   (error) => {
-    if (error.response && error.response.status === 401) {
+    if (error.response?.status === 401 && error.config?.url !== '/auth/login') {
       if (localStorage.getItem('f2h_token')) {
         localStorage.removeItem('f2h_token');
         localStorage.removeItem('f2h_user');
