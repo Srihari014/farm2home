@@ -1,0 +1,3 @@
+export const FREE_DELIVERY_THRESHOLD = 500;
+export const ORDER_DISCOUNT_THRESHOLD = 1000;
+export const ORDER_DISCOUNT_RATE = 0.05;

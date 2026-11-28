@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: farm2home-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ADMIN_DEFAULT_PASSWORD
+        generateValue: true
+      - key: DEMO_SELLER_PASSWORD
+        generateValue: true
+      - key: DEMO_CONSUMER_PASSWORD
+        generateValue: true
+      - key: DATABASE_URL
+        value: sqlite:////tmp/farm2home.db
+      - key: SQLITE_FALLBACK_URL
+        value: sqlite:////tmp/farm2home.db
+      - key: UPLOAD_DIR
+        value: /tmp/farm2home/uploads
+      - key: USE_MOCK_PAYMENT
+        value: "true"

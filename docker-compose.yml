@@ -1,0 +1,60 @@
+version: '3.8'
+
+services:
+  # MySQL 8 Database Service
+  mysql:
+    image: mysql:8.0
+    container_name: farm2home_mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: local-root-only-change-me
+      MYSQL_DATABASE: farm2home
+      MYSQL_USER: farmuser
+      MYSQL_PASSWORD: local-app-only-change-me
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./backend/schema.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 10s
+      retries: 10
+
+  # FastAPI Backend Service
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: farm2home_backend
+    restart: always
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: mysql+pymysql://farmuser:local-app-only-change-me@mysql:3306/farm2home
+      SECRET_KEY: local-development-only-change-me
+      TIME_ZONE: Asia/Kolkata
+      DEFAULT_CURRENCY: INR
+      RAZORPAY_KEY_ID: rzp_test_local_mock
+      RAZORPAY_KEY_SECRET: local-mock-only
+      USE_MOCK_PAYMENT: "true"
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend/uploads:/app/uploads
+
+  # React Frontend Service
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: farm2home_frontend
+    restart: always
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+volumes:
+  mysql_data:
