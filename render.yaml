@@ -1,10 +1,11 @@
 services:
   - type: web
-    name: farm2home-demo
+    name: farm2home-api
     runtime: docker
-    plan: free
+    rootDir: backend
     dockerfilePath: ./Dockerfile
     dockerContext: .
+    plan: free
     healthCheckPath: /api/v1/health
     envVars:
       - key: SECRET_KEY

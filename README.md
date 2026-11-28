@@ -144,16 +144,34 @@ docker-compose up --build
 
 ---
 
-## 7. Public Demo Deployment (Render)
+## 7. Public Deployment (Vercel + Render)
 
-This repository includes a Render Blueprint and a root Dockerfile that build and serve the React frontend and FastAPI backend from one web service.
+Farm2Home uses a Vite frontend and a FastAPI backend. Deploy the API first, then point the Vercel frontend at its public API URL.
 
-1. Publish this project as a public GitHub repository.
-2. In Render, choose New, then Blueprint, and select the repository.
-3. Render reads render.yaml, builds the Docker image, and assigns the public onrender.com URL.
-4. Check the service at /api/v1/health after deployment.
+### Upload the project to GitHub
 
-The free demo uses SQLite and temporary upload storage. Render can spin down an idle free service, and its local files are lost on restarts or spin-down, so demo accounts and changes may reset. See Render's free service limitations: https://render.com/docs/free.
+1. Create a new empty public repository on GitHub named farm2home. Do not add a README or license during creation.
+2. In PowerShell, from this project folder, add the remote and push the existing main branch:
+
+   git remote add origin https://github.com/<your-username>/farm2home.git
+   git push -u origin main
+
+The repository already has a recent initial commit. Never add backend/.env, database files, or uploaded files to GitHub.
+
+### Deploy the API on Render
+
+1. In Render, choose New, then Blueprint, and select the GitHub repository.
+2. Render reads the root render.yaml and deploys the FastAPI service from the backend directory.
+3. Copy the generated API service URL.
+
+The free demo uses SQLite and temporary upload storage. Render can spin down an idle free service, and local files are lost on restarts or spin-down, so demo accounts and changes may reset. See Render's free service limitations: https://render.com/docs/free.
+
+### Deploy the frontend on Vercel
+
+1. In Vercel, choose Add New, then Project, and import the same GitHub repository.
+2. Set the Root Directory to frontend. Use Vite, build command npm run build, and output directory dist.
+3. Add VITE_API_BASE_URL with the Render API URL followed by /api/v1, for example https://farm2home-api.onrender.com/api/v1.
+4. Deploy. Vercel displays the live frontend URL when the build completes.
 
 ## 8. Running Backend Tests
 
